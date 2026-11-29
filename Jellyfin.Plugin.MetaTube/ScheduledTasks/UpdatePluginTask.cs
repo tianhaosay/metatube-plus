@@ -15,6 +15,12 @@ namespace Jellyfin.Plugin.MetaTube.ScheduledTasks;
 
 public class UpdatePluginTask : IScheduledTask
 {
+    // metatube-plus: auto update follows this fork, not upstream. Pointing at
+    // upstream would replace the customised build with the official one, which
+    // has no 鏃犵爜鐮磋В handling. Override with the UpdateRepo configuration value
+    // if the fork ever moves.
+    private const string DefaultUpdateRepo = "tianhaosay/metatube-plus";
+
     private readonly IApplicationHost _applicationHost;
     private readonly IApplicationPaths _applicationPaths;
     private readonly IHttpClient _httpClient;
@@ -64,9 +70,13 @@ public class UpdatePluginTask : IScheduledTask
 
         try
         {
+            var repo = string.IsNullOrWhiteSpace(Plugin.Instance.Configuration.UpdateRepo)
+                ? DefaultUpdateRepo
+                : Plugin.Instance.Configuration.UpdateRepo.Trim().Trim('/');
+
             var apiResult = JsonSerializer.Deserialize<ApiResponseInfo>(await _httpClient.Get(new HttpRequestOptions
             {
-                Url = "https://api.github.com/repos/metatube-community/jellyfin-plugin-metatube/releases/latest",
+                Url = $"https://api.github.com/repos/{repo}/releases/latest",
                 CancellationToken = cancellationToken,
                 AcceptHeader = "application/json",
                 EnableDefaultUserAgent = true
@@ -77,12 +87,19 @@ public class UpdatePluginTask : IScheduledTask
 
             if (currentVersion.CompareTo(remoteVersion) < 0)
             {
-                _logger.Info("Found new plugin version: {0}", remoteVersion);
+                _logger.Info("Found new plugin version: {0} (from {1})", remoteVersion, repo);
 
-                var url = apiResult?.Assets
-                    .Where(asset => asset.Name.StartsWith("Emby") && asset.Name.EndsWith(".zip")).ToArray()
+                // Prefer the Emby archive the fork publishes; fall back to any
+                // zip asset so a renamed attachment does not break updating.
+                var assets = apiResult?.Assets ?? Array.Empty<ApiAssetInfo>();
+                var url = assets
+                    .Where(asset => asset.Name.StartsWith("Emby") && asset.Name.EndsWith(".zip"))
+                    .Select(asset => asset.BrowserDownloadUrl)
                     .FirstOrDefault()
-                    ?.BrowserDownloadUrl;
+                    ?? assets
+                        .Where(asset => asset.Name.EndsWith(".zip"))
+                        .Select(asset => asset.BrowserDownloadUrl)
+                        .FirstOrDefault();
                 if (!Uri.IsWellFormedUriString(url, UriKind.Absolute))
                     throw new Exception("Invalid download url");
 
@@ -102,7 +119,8 @@ public class UpdatePluginTask : IScheduledTask
             }
             else
             {
-                _logger.Info("No need to update");
+                _logger.Info("No need to update (local {0}, remote {1}, repo {2})",
+                    currentVersion, remoteVersion, repo);
             }
         }
         catch (Exception e)

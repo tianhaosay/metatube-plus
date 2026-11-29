@@ -33,4 +33,10 @@ public partial class PluginConfiguration
     [Description("两次请求之间的最小间隔，例如 10s；填 0 表示不限制。")]
 #endif
     public string JavdbRateLimit { get; set; } = "10s";
+
+#if __EMBY__
+    [DisplayName("自动更新来源")]
+    [Description("插件自动更新从这个 GitHub 仓库拉取，格式 owner/repo。留空则使用 tianhaosay/metatube-plus；改成上游仓库会覆盖掉本定制版的「无码破解」功能。")]
+#endif
+    public string UpdateRepo { get; set; } = "tianhaosay/metatube-plus";
 }
