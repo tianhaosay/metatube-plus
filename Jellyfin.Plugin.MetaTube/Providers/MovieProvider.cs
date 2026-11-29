@@ -23,9 +23,9 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.MetaTube.Providers;
 
 #if __EMBY__
-public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieInfo>, IHasOrder, IHasMetadataFeatures
+public partial class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieInfo>, IHasOrder, IHasMetadataFeatures
 #else
-public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieInfo>, IHasOrder
+public partial class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieInfo>, IHasOrder
 #endif
 {
     private const string AvBase = "AVBASE";
@@ -33,6 +33,9 @@ public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieI
     private const string Rating = "JP-18+";
 
     private static readonly string[] AvBaseSupportedProviderNames = { "DUGA", "FANZA", "Getchu", "MGS" };
+
+    [GeneratedRegex(@"[\s\[\]\(\)【】（）]")]
+    private static partial Regex TitleNoiseRegex();
 
 #if __EMBY__
     public MetadataFeatures[] Features => new[]
@@ -178,21 +181,19 @@ public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieI
 #endif
             });
 
-        // Add actors.
-        foreach (var name in m.Actors ?? Enumerable.Empty<string>())
+        // Add actors, fetching their images concurrently.
+        var actors = (m.Actors ?? Enumerable.Empty<string>()).Select(name => new PersonInfo
         {
-            var actor = new PersonInfo
-            {
-                Name = name,
+            Name = name,
 #if __EMBY__
-                Type = PersonType.Actor,
+            Type = PersonType.Actor,
 #else
-                Type = PersonKind.Actor,
+            Type = PersonKind.Actor,
 #endif
-            };
-            await SetActorImageUrl(actor, cancellationToken);
+        }).ToList();
+        await Task.WhenAll(actors.Select(actor => SetActorImageUrl(actor, cancellationToken)));
+        foreach (var actor in actors)
             result.AddPerson(actor);
-        }
 
         return result;
     }
@@ -285,7 +286,7 @@ public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieI
                     result.Provider, result.Id, result.Images.First(), 0.5, true);
             }
         }
-        catch (Exception e)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             Logger.Error("Get actor image error: {0} ({1})", actor.Name, e.Message);
         }
@@ -321,7 +322,7 @@ public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieI
 
             Logger.Warn("No matching movie found on AVBASE for {0}", m.Id);
         }
-        catch (Exception e)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             Logger.Error("Convert to real actor names error: {0} ({1})", m.Number, e.Message);
         }
@@ -347,7 +348,7 @@ public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieI
                 return string.Empty;
 
             s = s.ToLowerInvariant();
-            s = Regex.Replace(s, @"[\s\[\]\(\)【】（）]", "");
+            s = TitleNoiseRegex().Replace(s, string.Empty);
             return s.Trim();
         }
     }
@@ -359,7 +360,7 @@ public class MovieProvider : BaseProvider, IRemoteMetadataProvider<Movie, MovieI
             Logger.Info("Translate movie info language: {0} => {1}", m.Number, language);
             await TranslationHelper.TranslateAsync(m, language, cancellationToken);
         }
-        catch (Exception e)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             Logger.Error("Translate error: {0}", e.Message);
         }
