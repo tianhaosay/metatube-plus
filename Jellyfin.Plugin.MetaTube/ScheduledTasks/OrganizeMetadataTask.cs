@@ -113,27 +113,29 @@ public class OrganizeMetadataTask : IScheduledTask
                 _logger.Error("Update ChineseSubtitle for video {0}: {1}", item.Name, e.Message);
             }
 
-            // Keep the uncensored genre in sync with the file name. This genre is a
-            // metatube-plus addition (upstream has no such genre); only the genre is
-            // touched here, never the artwork.
-            if (Plugin.Instance.Configuration.EnableUncensoredBadge)
+            // Keep the uncensored genre in sync with the file name, exactly like the
+            // Chinese-subtitle genre above: same pass, same write, same rules.
+            try
             {
-                try
+                switch (HasUncensoredMarker(item.FileNameWithoutExtension))
                 {
-                    switch (IsUncensoredRelease(item.Path ?? string.Empty))
+                    // Add `Uncensored` genre.
+                    case true when !genres.Contains(Uncensored):
                     {
-                        case true when !genres.Contains(Uncensored):
-                            genres.Add(Uncensored);
-                            break;
-                        case false when genres.Contains(Uncensored):
-                            genres.RemoveAll(s => s.Equals(Uncensored));
-                            break;
+                        genres.Add(Uncensored);
+                        break;
+                    }
+                    // Remove `Uncensored` genre.
+                    case false when genres.Contains(Uncensored):
+                    {
+                        genres.RemoveAll(s => s.Equals(Uncensored));
+                        break;
                     }
                 }
-                catch (Exception e)
-                {
-                    _logger.Error("Update Uncensored for video {0}: {1}", item.Name, e.Message);
-                }
+            }
+            catch (Exception e)
+            {
+                _logger.Error("Update Uncensored for video {0}: {1}", item.Name, e.Message);
             }
 
             // Remove duplicates.
@@ -171,9 +173,8 @@ public class OrganizeMetadataTask : IScheduledTask
     // metatube-plus addition: the uncensored-release genre.
     private const string Uncensored = "无码破解";
 
-    // Suffix must be followed by a separator, or end the name.
-    private static readonly Regex UncensoredSuffixRe = new(
-        @"(?i)-(ltx|uc|u)([-_.]|$)", RegexOptions.Compiled);
+    // metatube-plus addition: the release markers that mean the mosaic was removed.
+    private static readonly string[] UncensoredTags = { "LTX", "U", "UC" };
 
     private static bool HasTag(string filename, string tag)
     {
@@ -224,11 +225,10 @@ public class OrganizeMetadataTask : IScheduledTask
         }, 0);
     }
 
-    // metatube-plus addition: does the file name carry a restore/uncensored marker?
-    private static bool IsUncensoredRelease(string path)
+    // metatube-plus addition: does the file name carry an uncensored marker?
+    private static bool HasUncensoredMarker(string filename)
     {
-        var name = Path.GetFileNameWithoutExtension(path);
-        return !string.IsNullOrWhiteSpace(name) && UncensoredSuffixRe.IsMatch(name);
+        return !string.IsNullOrWhiteSpace(filename) && HasTag(filename, UncensoredTags);
     }
 
     #endregion

@@ -33,10 +33,4 @@ public partial class PluginConfiguration
     [Description("两次请求之间的最小间隔，例如 10s；填 0 表示不限制。")]
 #endif
     public string JavdbRateLimit { get; set; } = "10s";
-
-#if __EMBY__
-    [DisplayName("自动添加无码破解标签")]
-    [Description("Organize Metadata 每天运行时，给文件名带 -LTX / -U / -UC 的影片加「无码破解」类型；文件改名后自动摘除。不影响中文字幕角标。")]
-#endif
-    public bool EnableUncensoredBadge { get; set; } = true;
 }
