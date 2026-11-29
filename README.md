@@ -1,6 +1,7 @@
 # MetaTube 插件（metatube-plus 定制版）
 
 > 本仓库是 [jellyfin-plugin-metatube](https://github.com/metatube-community/jellyfin-plugin-metatube) 的定制分支（基线 `f7c1f33`），
+> 上游原始 README 快照见 [README.upstream.md](README.upstream.md)。
 > 配合后端 [metatube-plus](https://github.com/tianhaosay/metatube-sdk-go) 使用。
 >
 > A customised build of the MetaTube plugin for Emby/Jellyfin, made to pair with the
