@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version'
+        description: "Release version"
         required: false
         type: string
 
@@ -21,13 +21,14 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-tags: true
 
       - name: Generate version
         id: version
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { version: inputVersion = '' } = context.payload.inputs;
@@ -79,38 +80,30 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - name: Setup .NET Core
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.x'
-
-      - name: Setup Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-
       - name: Build plugins
         run: |
-          dotnet build --configuration Release -p:Version=$VERSION
-          dotnet build --configuration Release.Emby -p:Version=$VERSION
+          dotnet build --configuration Release -p:Version=$VERSION -p:ContinuousIntegrationBuild=true
+          dotnet build --configuration Release.Emby -p:Version=$VERSION -p:ContinuousIntegrationBuild=true
 
       - name: Generate manifest
-        run: |
-          python3 -m pip install packaging
-          python3 scripts/manifest.py Jellyfin.Plugin.MetaTube/bin/Jellyfin.MetaTube@v$VERSION.zip
+        run: python3 scripts/manifest.py Jellyfin.Plugin.MetaTube/bin/Jellyfin.MetaTube@v$VERSION.zip
 
       - name: Generate release notes
         id: notes
-        uses: orhun/git-cliff-action@v4
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
           args: --unreleased --tag v${{ env.VERSION }}
+        env:
+          GITHUB_REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Upload plugins
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           body_path: ${{ steps.notes.outputs.changelog }}
           tag_name: v${{ env.VERSION }}
